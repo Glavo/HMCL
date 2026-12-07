@@ -174,7 +174,14 @@ public class InstallerItem extends Control {
             Map<InstallerItem, Set<InstallerItem>> incompatibleMap = new HashMap<>();
             mutualIncompatible(incompatibleMap, forge, fabric, quilt, neoForge, cleanroom, legacyfabric);
             addIncompatibles(incompatibleMap, liteLoader, fabric, quilt, neoForge, cleanroom, legacyfabric);
-            addIncompatibles(incompatibleMap, optiFine, fabric, quilt, neoForge, cleanroom, liteLoader, legacyfabric);
+            addIncompatibles(incompatibleMap, optiFine, fabric, quilt, cleanroom, liteLoader, legacyfabric);
+            // Since 26.1, Forge is incompatible with OptiFine; since 26.3, NeoForge is compatible with OptiFine.
+            if (gameVersion != null && gameVersion.compareTo("26.1") >= 0) {
+                addIncompatibles(incompatibleMap, optiFine, forge);
+            }
+            if (gameVersion == null || gameVersion.compareTo("26.3") < 0) {
+                addIncompatibles(incompatibleMap, optiFine, neoForge);
+            }
             addIncompatibles(incompatibleMap, fabricApi, forge, quiltApi, neoForge, liteLoader, optiFine, cleanroom, legacyfabric, legacyfabricApi);
             addIncompatibles(incompatibleMap, quiltApi, forge, fabric, fabricApi, neoForge, liteLoader, optiFine, cleanroom, legacyfabric, legacyfabricApi);
             addIncompatibles(incompatibleMap, legacyfabricApi, forge, fabric, fabricApi, neoForge, liteLoader, optiFine, cleanroom, quilt, quiltApi);
