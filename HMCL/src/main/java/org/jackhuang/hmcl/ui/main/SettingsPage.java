@@ -21,6 +21,7 @@ import org.jackhuang.hmcl.task.Schedulers;
 import org.jackhuang.hmcl.ui.Controllers;
 import org.jackhuang.hmcl.ui.FXUtils;
 import org.jackhuang.hmcl.ui.SVG;
+import org.jackhuang.hmcl.ui.ScrollUtils;
 import org.jackhuang.hmcl.ui.construct.*;
 import org.jackhuang.hmcl.ui.construct.MessageDialogPane.MessageType;
 import org.jackhuang.hmcl.upgrade.*;
@@ -63,7 +64,7 @@ public final class SettingsPage extends ScrollPane {
         VBox rootPane = new VBox(10);
         rootPane.setPadding(new Insets(10));
         this.setContent(rootPane);
-        FXUtils.smoothScrolling(this);
+        ScrollUtils.installSmoothScrolling(this);
 
         {
             ComponentList updatePaneList = new ComponentList();
@@ -122,7 +123,7 @@ public final class SettingsPage extends ScrollPane {
                 }
 
                 {
-                    LineToggleButton previewPane = new LineToggleButton();
+                    LineSwitch previewPane = new LineSwitch();
                     previewPane.setTitle(i18n("update.preview"));
                     previewPane.setSubtitle(i18n("update.preview.subtitle"));
                     previewPane.selectedProperty().bindBidirectional(settings().acceptPreviewUpdateProperty());
@@ -137,7 +138,7 @@ public final class SettingsPage extends ScrollPane {
                 }
 
                 {
-                    LineToggleButton disableAutoShowUpdateDialogPane = new LineToggleButton();
+                    LineSwitch disableAutoShowUpdateDialogPane = new LineSwitch();
                     disableAutoShowUpdateDialogPane.setTitle(i18n("update.disable_auto_show_update_dialog"));
                     disableAutoShowUpdateDialogPane.setSubtitle(i18n("update.disable_auto_show_update_dialog.subtitle"));
                     disableAutoShowUpdateDialogPane.selectedProperty().bindBidirectional(settings().disableAutoShowUpdateDialogProperty());
@@ -178,7 +179,7 @@ public final class SettingsPage extends ScrollPane {
                 ComponentList miscPaneList = new ComponentList();
 
                 {
-                    LineToggleButton disableAprilFools = new LineToggleButton();
+                    LineSwitch disableAprilFools = new LineSwitch();
                     disableAprilFools.setTitle(i18n("settings.launcher.disable_april_fools"));
                     disableAprilFools.setSubtitle(i18n("settings.take_effect_after_restart"));
                     disableAprilFools.selectedProperty().bindBidirectional(settings().disableAprilFoolsProperty());

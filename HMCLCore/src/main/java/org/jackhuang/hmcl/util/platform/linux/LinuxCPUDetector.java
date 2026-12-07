@@ -4,7 +4,7 @@ package org.jackhuang.hmcl.util.platform.linux;
 
 import org.jackhuang.hmcl.util.KeyValuePairUtils;
 import org.jackhuang.hmcl.util.StringUtils;
-import org.jackhuang.hmcl.util.platform.Architecture;
+import org.jackhuang.hmcl.util.platform.SystemInfo;
 import org.jackhuang.hmcl.util.platform.hardware.CentralProcessor;
 import org.jackhuang.hmcl.util.platform.hardware.HardwareVendor;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -70,6 +70,10 @@ final class LinuxCPUDetector {
 
     /// Resolves Qualcomm names from device-tree compatibles and sysfs, returning `null` for unknown models.
     private static @Nullable String detectQualcommName(String model, String[] compatibles) {
+        @Nullable String knownName = LinuxArmSoCModel.qualcommCodeToName(model);
+        if (knownName != null)
+            return knownName;
+
         // Adapted from Fastfetch's ffCPUQualcommSnapdragonToName:
         // https://github.com/fastfetch-cli/fastfetch/blob/2f68ce7f7467ddbaaf31519c1d41455781d48492/src/detection/cpu/cpu_linux.c#L711-L776
         // The devkit shares soc_id 555 with retail X Elite chips; its compatible entry distinguishes it.
@@ -115,7 +119,7 @@ final class LinuxCPUDetector {
         return null;
     }
 
-    /// Reads the processor identity, using AVF heuristics and a virtual CPU fallback when direct names are unavailable.
+    /// Reads the processor identity, falling back to Arm model rules, a shared core vendor, then a virtual CPU name.
     private static void detectNameAndVendor(CentralProcessor.Builder builder, TreeMap<Integer, Map<String, String>> cpuInfo) {
         // assert !cpuInfo.isEmpty();
         @Unmodifiable List<Path> deviceTreeRoots = List.of(
@@ -134,7 +138,7 @@ final class LinuxCPUDetector {
             modelName = firstCore.get("cpu model");
 
         // ARM's procfs model name may describe only the architecture, not the actual SoC.
-        if (modelName == null || Architecture.SYSTEM_ARCH.isArm()) {
+        if (modelName == null || SystemInfo.SYSTEM_ARCH.isArm()) {
             for (Path deviceTreeRoot : deviceTreeRoots) {
                 Path compatiblePath = deviceTreeRoot.resolve("compatible");
                 try {
@@ -190,16 +194,16 @@ final class LinuxCPUDetector {
         }
 
         boolean avf = deviceTreeRoots.stream().anyMatch(root -> Files.isDirectory(root.resolve("avf")));
-        if (avf && (StringUtils.isBlank(modelName) || modelName.startsWith("ARMv8 Processor"))) {
-            try {
-                for (AVFSoCModel model : AVFSoCModel.values()) {
-                    if (model.matches(cpuInfo)) {
-                        builder.setName(model.getDisplayName()).setVendor(model.getVendor());
-                        return;
-                    }
-                }
-            } catch (IllegalArgumentException e) {
-                // Missing or malformed CPU identities leave the remaining name fallbacks available.
+        if (SystemInfo.SYSTEM_ARCH.isArm() && (StringUtils.isBlank(modelName) || modelName.startsWith("ARMv8 Processor"))) {
+            @Nullable LinuxArmSoCModel model = LinuxArmSoCModel.detect(cpuInfo);
+            if (model != null) {
+                builder.setName(model.getDisplayName()).setVendor(model.getVendor());
+                return;
+            }
+            @Nullable HardwareVendor vendor = detectArmVendor(cpuInfo);
+            if (vendor != null) {
+                builder.setName(vendor + " Processor").setVendor(vendor);
+                return;
             }
         }
 
@@ -217,6 +221,30 @@ final class LinuxCPUDetector {
             else if (dummyVirt)
                 builder.setName("Virtual CPU");
         }
+    }
+
+    /// Returns the shared Arm core implementer when every observed CPU identifies the same known vendor.
+    /// Empty, incomplete, malformed or mixed identities return `null`; this does not identify a SoC product line.
+    static @Nullable HardwareVendor detectArmVendor(Map<Integer, Map<String, String>> cpuInfo) {
+        @Nullable HardwareVendor vendor = null;
+        for (Map<String, String> fields : cpuInfo.values()) {
+            @Nullable String implementer = fields.get("CPU implementer");
+            if (implementer == null)
+                return null;
+            implementer = implementer.trim();
+            @Nullable HardwareVendor current;
+            try {
+                int id = implementer.regionMatches(true, 0, "0x", 0, 2)
+                        ? Integer.parseInt(implementer.substring(2), 16) : Integer.parseInt(implementer);
+                current = HardwareVendor.ofArmImplementerId(id);
+            } catch (NumberFormatException e) {
+                return null;
+            }
+            if (current == null || (vendor != null && !vendor.equals(current)))
+                return null;
+            vendor = current;
+        }
+        return vendor;
     }
 
     /// Reads an optional sysfs attribute without making missing attributes fatal.
@@ -342,7 +370,7 @@ final class LinuxCPUDetector {
             if (!core.performance && !isEfficiency && classifyByCapacity && core.capacity != null) {
                 // For display, x86 keeps only the highest tier as P; other architectures keep only the lowest as E.
                 // This deliberately merges multiple tiers rather than reconstructing physical clusters.
-                isEfficiency = Architecture.SYSTEM_ARCH.isX86() ? core.capacity < capacities.getMax() : core.capacity == capacities.getMin();
+                isEfficiency = SystemInfo.SYSTEM_ARCH.isX86() ? core.capacity < capacities.getMax() : core.capacity == capacities.getMin();
             }
             if (isEfficiency)
                 efficiencyCount++;
