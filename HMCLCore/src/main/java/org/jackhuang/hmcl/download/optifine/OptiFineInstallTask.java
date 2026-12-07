@@ -138,9 +138,17 @@ public final class OptiFineInstallTask extends Task<GameInstancePatch> {
             throw new IOException("Minecraft client JAR not found: " + minecraftJar);
         }
         Path installerFile = Objects.requireNonNull(dest);
-        String originalMainClass = manifest.mainClass();
+        @Nullable String originalMainClass = manifest.mainClass();
         if (!GameComponentAnalyzer.FORGE_OPTIFINE_MAIN.contains(originalMainClass))
             throw new UnsupportedInstallationException(UnsupportedInstallationException.UNSUPPORTED_LAUNCH_WRAPPER);
+
+        if (GameComponentAnalyzer.NEO_FORGE_BOOTSTRAP_MAIN.equals(originalMainClass)) {
+            if (remote.getGameVersion().compareTo("26.3") < 0) {
+                throw new UnsupportedInstallationException(UnsupportedInstallationException.UNSUPPORTED_LAUNCH_WRAPPER);
+            }
+            installForNeoForge(installerFile);
+            return;
+        }
 
         List<Library> libraries = new ArrayList<>(4);
         libraries.add(optiFineLibrary);
@@ -229,6 +237,33 @@ public final class OptiFineInstallTask extends Task<GameInstancePatch> {
                 new Arguments().addGameArguments("--tweakClass", "optifine.OptiFineTweaker"),
                 GameComponentAnalyzer.LAUNCH_WRAPPER_MAIN,
                 libraries
+        ));
+
+        dependencies.add(new org.jackhuang.hmcl.download.game.GameLibrariesTask(dependencyManager, manifest, true, getResult().getLibraries()));
+    }
+
+    /// Installs OptiFine for NeoForge 26.3+ without running `optifine.Patcher` or overriding the
+    /// NeoForge launch entry point.
+    ///
+    /// Copies the raw OptiFine installer JAR into the library layout so FML loads it as an early
+    /// service without introducing split `net.minecraft.*` packages into `optifine_srg`.
+    ///
+    /// @param installerFile the downloaded or local OptiFine installer JAR
+    /// @throws IOException if copying the library files fails
+    private void installForNeoForge(Path installerFile) throws IOException {
+        Path optiFineInstallerLibraryPath = gameRepository.getLayout().getLibraryFile(manifest.id(), optiFineInstallerLibrary);
+        FileUtils.copyFile(installerFile, optiFineInstallerLibraryPath);
+
+        Path optiFineLibraryPath = gameRepository.getLayout().getLibraryFile(manifest.id(), optiFineLibrary);
+        FileUtils.copyFile(installerFile, optiFineLibraryPath);
+
+        setResult(new GameInstancePatch(
+                GameComponentType.OPTIFINE.getPatchId(),
+                remote.getSelfVersion(),
+                10000,
+                null,
+                null,
+                List.of(optiFineLibrary)
         ));
 
         dependencies.add(new org.jackhuang.hmcl.download.game.GameLibrariesTask(dependencyManager, manifest, true, getResult().getLibraries()));
